@@ -13,8 +13,10 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.3.16",
     "@prisma/client": "6.19.3",
     "next": "15.5.29",
+    "pglite-prisma-adapter": "0.6.1",
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "server-only": "^0.0.1"
@@ -29,5 +31,10 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "3.2.7"
+  },
+  "overrides": {
+    "pglite-prisma-adapter": {
+      "@prisma/driver-adapter-utils": "6.19.3"
+    }
   }
 }

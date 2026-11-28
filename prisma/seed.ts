@@ -1,10 +1,8 @@
-// Grunddaten für Schicht Gelb. Echte Namen werden bewusst NICHT im Repository
+// Grunddaten für Schicht Gelb. Fehlende Einträge werden angelegt, vorhandene nie überschrieben. Echte Namen werden bewusst NICHT im Repository
 // gespeichert: Mitarbeiter legst du in der App unter "Mitarbeiter" an.
 // Mit SEED_BEISPIEL=1 werden Beispiel-Mitarbeiter zum Ausprobieren angelegt.
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { DEFAULT_ANCHOR, DEFAULT_PATTERN } from "../src/lib/rhythm";
-
-const db = new PrismaClient();
 
 const ROLES = ["Kraftwerker", "Elektriker", "Meister"];
 
@@ -55,23 +53,22 @@ const EXAMPLE_EMPLOYEES: [string, string, boolean][] = [
   ["Beispiel 9", "Meister", true],
 ];
 
-async function main() {
+export async function seed(db: PrismaClient, beispiel = process.env.SEED_BEISPIEL === "1") {
   for (const [i, name] of ROLES.entries()) {
-    await db.role.upsert({ where: { name }, update: { sortOrder: i }, create: { name, sortOrder: i } });
+    await db.role.upsert({ where: { name }, update: {}, create: { name, sortOrder: i } });
   }
   for (const [i, [code, label, countsAsAbsent, color]] of CODES.entries()) {
     await db.dayCode.upsert({
       where: { code },
-      update: { label, countsAsAbsent, color, sortOrder: i },
+      update: {},
       create: { code, label, countsAsAbsent, color, sortOrder: i },
     });
   }
   for (const [i, [name, required, multiple, roles]] of POSITIONS.entries()) {
-    const allowedRoles = { set: [] as { name: string }[], connect: roles.map((r) => ({ name: r })) };
     await db.position.upsert({
       where: { name },
-      update: { sortOrder: i, required, multiple, allowedRoles },
-      create: { name, sortOrder: i, required, multiple, allowedRoles: { connect: allowedRoles.connect } },
+      update: {},
+      create: { name, sortOrder: i, required, multiple, allowedRoles: { connect: roles.map((r) => ({ name: r })) } },
     });
   }
   await db.taskType.upsert({
@@ -90,7 +87,7 @@ async function main() {
     create: { key: "rhythm.pattern", value: DEFAULT_PATTERN.join(" ") },
   });
 
-  if (process.env.SEED_BEISPIEL === "1" && (await db.employee.count()) === 0) {
+  if (beispiel && (await db.employee.count()) === 0) {
     for (const [i, [lastName, role, bp]] of EXAMPLE_EMPLOYEES.entries()) {
       await db.employee.create({
         data: {
@@ -106,9 +103,18 @@ async function main() {
   console.log("Grunddaten angelegt.");
 }
 
-main()
-  .catch((e) => {
+// Direkt aufgerufen (npm run db:seed)
+if (process.argv[1]?.endsWith("seed.ts")) {
+  (async () => {
+    const { createClient } = await import("../src/lib/dbclient");
+    const db = await createClient();
+    try {
+      await seed(db);
+    } finally {
+      await db.$disconnect();
+    }
+  })().catch((e) => {
     console.error(e);
     process.exit(1);
-  })
-  .finally(() => db.$disconnect());
+  });
+}
