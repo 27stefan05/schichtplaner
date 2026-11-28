@@ -1,13 +1,13 @@
 # Schichtplaner Gelb
 
-Web-App für die Schicht Gelb: Mitarbeiter mit Rollen, Urlaubsplan, Einteilung für die Woche und Schichtaufgaben mit Pflichtzählern. Läuft im Browser, auch auf dem Handy.
+Web-App für die Schicht Gelb: Mitarbeiter mit Rollen, Urlaubsplan, Einteilung nach Schichtwochen und Schichtaufgaben mit Pflichtzählern. Läuft im Browser, auch auf dem Handy.
 
 **Nur Python-Standardbibliothek** (ab Python 3.9): keine Zusatzpakete, kein Internet, keine Installation. Start unter Windows per Doppelklick auf `start.bat`, siehe [LOKAL-STARTEN.md](LOKAL-STARTEN.md).
 
 ## Funktionen
 
 - **Übersicht**: die nächsten 7 Tage mit Schicht (Früh, Spät, Nacht, frei), Besetzung, Abwesenden und Aufgaben zum Abhaken. Für das Handy gemacht.
-- **Automatische Einteilung**: ein Klick teilt die Woche ein. Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. Andere Positionen bleiben im Schichtblock bei derselben Person, über die Blöcke wird nach den letzten 12 Wochen fair verteilt. Meister werden nicht eingeteilt (einstellbar unter "Mitarbeiter" > "Positionen").
+- **Automatische Einteilung**: ein Klick teilt die Schichtwoche ein. Geblättert wird nach Schichtwochen wie in der Excel-Einteilung: Frühschichtwoche Fr–Do (beginnt mit dem 3-Tage-Frühwochenende), Nachtschichtwoche Mo–So (endet mit den 3 Nächten), Spätschichtwoche Mi–Di (Fr/Sa Spät). Die Wochen werden aus dem Schichtrhythmus abgeleitet. Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. Andere Positionen bleiben im Schichtblock bei derselben Person, über die Blöcke wird nach den letzten 12 Wochen fair verteilt. Meister werden nicht eingeteilt (einstellbar unter "Mitarbeiter" > "Positionen").
 - **Einteilung im Urlaubsplan**: beim Speichern trägt die Einteilung die Kürzel wie im Excel ein (Warte = W, Innenläufer = M, REA-Läufer = R, sonst A, auch für Anwesende ohne Position). Urlaub, Krank usw. bleiben unangetastet. Zuordnung unter "Mitarbeiter" > "Positionen" änderbar.
 - **Einteilung**: pro Schichttag die Positionen Warte 1/2, Innenläufer, REA-Läufer, SE, 6. Mann und Zusatz. Zur Auswahl stehen nur Kollegen, die da sind und die Rolle haben (SE nur Elektriker). Warnungen bei unbesetzten Pflichtpositionen, Doppelbelegung oder Abwesenheit. "Wie vor 28 Tagen" übernimmt die Einteilung aus dem letzten Durchlauf des Rhythmus.
 - **Urlaubsplan**: Monats- und Jahresansicht mit den Codes und Farben aus der bisherigen Excel-Legende, Zählung "Anwesende MA" und "Atemschutz" wie im Excel, Urlaubstage pro Jahr, Zeiträume für Ferien, Revision und Stillstand.
