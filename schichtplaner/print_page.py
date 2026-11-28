@@ -116,9 +116,9 @@ def render(conn: sqlite3.Connection, start: dt.date, admin: bool = False, error:
         '<td colspan="3" rowspan="2" class="gelb"></td>'
         '<td colspan="6" rowspan="2" class="gelb titel">Personaleinsatz Schicht Gelb</td>'
         '<td rowspan="2" class="gelb"></td>'
-        f'<td rowspan="2" class="gelb titel rechts">{start:%d/%m}</td>'
+        f'<td rowspan="2" class="gelb titel rechts">{start:%d.%m.}</td>'
         '<td rowspan="2" class="gelb titel">-</td>'
-        f'<td rowspan="2" class="gelb titel links">{end:%d/%m/%y}</td></tr>',
+        f'<td rowspan="2" class="gelb titel links">{end:%d.%m.%y}</td></tr>',
         '<tr class="h141"></tr>',
         '<tr class="h675"><td colspan="15"></td></tr>',
     ]
@@ -161,7 +161,7 @@ def render(conn: sqlite3.Connection, start: dt.date, admin: bool = False, error:
             text = "<br>".join(f"<b>{esc(last(e))}</b>" if e == bold else esc(last(e)) for e in names)
             cells.append(f'<td rowspan="2" class="pos" style="background:{fill}">{text}</td>')
         rows.append(
-            f'<tr class="h171"><td class="gelb blau datum">{WOCHENTAGE[d.date.weekday()]} {d.date:%d/%m}/</td>'
+            f'<tr class="h171"><td class="gelb blau datum">{WOCHENTAGE[d.date.weekday()]} {d.date:%d.%m.}</td>'
             '<td rowspan="2"></td>' + "".join(cells) + '</tr>')
         rows.append(f'<tr class="h171"><td class="schicht" style="background:{fill}">{esc(label)}</td></tr>')
         rows.append('<tr class="h132"><td colspan="15"></td></tr>')
@@ -189,7 +189,9 @@ def render(conn: sqlite3.Connection, start: dt.date, admin: bool = False, error:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Einteilung {esc(title)}</title>
 <style>
-@page {{ size: A4 landscape; margin: 1.5cm 1.78cm; }}
+/* Seitenrand 0: dann druckt der Browser keine eigene Kopf-/Fußzeile (Adresse, Datum, Seitenzahl).
+   Den Rand wie im Excel übernimmt .blatt beim Drucken. */
+@page {{ size: A4 landscape; margin: 0; }}
 * {{ box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
 body {{ margin: 0; background: #fff; color: #000; font: 10pt Arial, Helvetica, sans-serif; }}
 .blatt {{ width: 26.1cm; margin: 0 auto; }}
@@ -219,9 +221,13 @@ td {{ padding: 0 2px; vertical-align: middle; text-align: center; overflow: hidd
 .datum {{ white-space: nowrap; }}
 .pos {{ font-size: 10pt; }}
 .sonstiges {{ border: 1px solid #000; page-break-inside: avoid; height: 39.6pt; text-align: left; vertical-align: top; }}
-@media print {{ .leiste {{ display: none; }} .blatt {{ width: auto; }} }}
+.klasse {{ text-align: center; font: 10pt Calibri, Carlito, Arial, sans-serif; height: 1.5cm; padding-top: 0.76cm;
+  display: none; }}
+@media print {{ .leiste {{ display: none; }} .blatt {{ width: auto; padding: 0 1.78cm; }}
+  .klasse {{ display: block; }} }}
 </style></head><body>
 <div class="blatt">
+<div class="klasse">Intern</div>
 <div class="leiste"><button onclick="window.print()">Drucken</button>
 <a href="/einteilung?woche={start.isoformat()}">Zurück zur Einteilung</a><span>{esc(title)}</span></div>
 {tools}
