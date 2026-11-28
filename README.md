@@ -1,55 +1,51 @@
 # Schichtplaner Gelb
 
-Web-App für die Schicht Gelb: Mitarbeiter mit Rollen, Urlaubsplan, Einteilung für die Woche und Schichtaufgaben mit Pflichtzählern. Läuft im Browser und auf dem Handy (als App auf dem Startbildschirm speicherbar).
+Web-App für die Schicht Gelb: Mitarbeiter mit Rollen, Urlaubsplan, Einteilung für die Woche und Schichtaufgaben mit Pflichtzählern. Läuft im Browser, auch auf dem Handy.
+
+**Nur Python-Standardbibliothek** (ab Python 3.9): keine Zusatzpakete, kein Internet, keine Installation. Start unter Windows per Doppelklick auf `start.bat`, siehe [LOKAL-STARTEN.md](LOKAL-STARTEN.md).
 
 ## Funktionen
 
-- **Übersicht**: die nächsten 7 Tage mit Schicht (Früh, Spät, Nacht, frei), Besetzung, Abwesenden und Aufgaben. Für das Handy gemacht.
-- **Einteilung**: pro Schichttag die Positionen Warte 1/2, Innenläufer, REA-Läufer, SE, 6. Mann und Zusatz besetzen. Zur Auswahl stehen nur Kollegen, die da sind und die Rolle haben (SE nur Elektriker). Warnungen bei unbesetzten Pflichtpositionen, Doppelbelegung oder Abwesenheit. "Wie vor 28 Tagen" übernimmt die Einteilung aus dem letzten Durchlauf des Rhythmus.
-- **Urlaubsplan**: Monatsansicht mit den Codes aus der bisherigen Excel-Legende (U, AZ, F, K, SEM, FS/SS/NS ...), Zählung "Anwesende MA" und "Atemschutz" wie im Excel, Urlaubstage pro Jahr, Zeiträume für Ferien, Revision und Stillstand.
-- **Aufgaben**: Aufgabenarten mit Pflichtanzahl pro Jahr (z. B. 6 Feuerwehrübungen), Fortschritt pro Mitarbeiter, anteilig bei Eintritt oder Austritt im laufenden Jahr. Einzelaufgaben pro Schichttag zum Abhaken auf der Übersicht.
-- **Mitarbeiter**: anlegen, bearbeiten, Rolle, Atemschutz, Eintritts- und Austrittsdatum. Ausgeschiedene verschwinden aus der Planung, alte Pläne bleiben erhalten.
-- **Schichtrhythmus**: der 28-Tage-Rhythmus aus dem Urlaubsplan 2026 ist hinterlegt und unter "Mitarbeiter" änderbar.
+- **Übersicht**: die nächsten 7 Tage mit Schicht (Früh, Spät, Nacht, frei), Besetzung, Abwesenden und Aufgaben zum Abhaken. Für das Handy gemacht.
+- **Automatische Einteilung**: ein Klick teilt die Woche ein. Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. Andere Positionen bleiben im Schichtblock bei derselben Person, über die Blöcke wird nach den letzten 12 Wochen fair verteilt. Meister werden nicht eingeteilt (einstellbar unter "Mitarbeiter" > "Positionen").
+- **Einteilung im Urlaubsplan**: beim Speichern trägt die Einteilung die Kürzel wie im Excel ein (Warte = W, Innenläufer = M, REA-Läufer = R, sonst A, auch für Anwesende ohne Position). Urlaub, Krank usw. bleiben unangetastet. Zuordnung unter "Mitarbeiter" > "Positionen" änderbar.
+- **Einteilung**: pro Schichttag die Positionen Warte 1/2, Innenläufer, REA-Läufer, SE, 6. Mann und Zusatz. Zur Auswahl stehen nur Kollegen, die da sind und die Rolle haben (SE nur Elektriker). Warnungen bei unbesetzten Pflichtpositionen, Doppelbelegung oder Abwesenheit. "Wie vor 28 Tagen" übernimmt die Einteilung aus dem letzten Durchlauf des Rhythmus.
+- **Urlaubsplan**: Monats- und Jahresansicht mit den Codes und Farben aus der bisherigen Excel-Legende, Zählung "Anwesende MA" und "Atemschutz" wie im Excel, Urlaubstage pro Jahr, Zeiträume für Ferien, Revision und Stillstand.
+- **Aufgaben**: Aufgabenarten mit Pflichtanzahl pro Jahr (z. B. 6 Feuerwehrübungen), Fortschritt pro Mitarbeiter, anteilig bei Ein- oder Austritt im laufenden Jahr.
+- **Mitarbeiter**: anlegen, bearbeiten, Rolle, Atemschutz, Ein- und Austrittsdatum. Ausgeschiedene verschwinden aus der Planung, alte Pläne bleiben erhalten.
+- **Excel-Import**: den bisherigen "Urlaubsplan Gelb" hochladen, Mitarbeiter und Jahre auswählen, übernehmen. Die Datei bleibt auf dem Rechner.
+- **Schichtrhythmus**: 28-Tage-Rhythmus aus dem Urlaubsplan 2026, unter "Mitarbeiter" änderbar.
 
 ## Zugang
 
-Zwei Passwörter: Das **Admin-Passwort** (Schichtführer) darf alles bearbeiten, das **Team-Passwort** darf nur lesen.
+Zwei Passwörter in `daten/einstellungen.ini`: `admin_passwort` darf alles bearbeiten, `team_passwort` nur lesen. Standardmäßig ist die App nur auf dem eigenen Rechner erreichbar (`adresse = 127.0.0.1`).
 
 ## Datenschutz
 
-Echte Namen, Personalnummern und die Excel-Originale gehören nicht ins Repository. `.xlsx`-Dateien sind deshalb in `.gitignore` ausgeschlossen. Mitarbeiter werden in der App angelegt und liegen nur in der Datenbank.
+Echte Namen, Personalnummern und Excel-Originale gehören nicht ins Repository. `daten/` und `*.xlsx` sind in `.gitignore` ausgeschlossen.
 
-## Technik
+## Aufbau
 
-Next.js 15, TypeScript, Tailwind CSS, Prisma mit PostgreSQL.
+```
+app.py                  Start (python app.py [--beispiel] [--kein-browser] [--daten ORDNER])
+schichtplaner/
+  server.py             Webserver (http.server), Anmeldung, Weiterleitungen
+  pages.py              Seiten
+  actions.py            Speichern, Löschen (nur Schichtführer)
+  autoplan.py           automatische Einteilung
+  xlsx.py, importer.py  Excel lesen und Urlaubsplan übernehmen
+  planning.py           Planungsdaten laden (Anwesende, Einteilung, Aufgaben)
+  db.py                 SQLite-Datenbank, Aufbau (Migrationen) und Grunddaten
+  rhythm.py, quota.py   Schichtrhythmus, anteilige Pflichten
+static/                 CSS, Icon
+tests/                  python -m unittest
+```
 
-## Lokal auf Windows (ohne Installation)
+Änderungen am Datenbankaufbau kommen als neuer Eintrag in `MIGRATIONS` in `db.py`. Vorhandene Datenbanken werden beim Start automatisch nachgezogen.
 
-Siehe [LOKAL-STARTEN.md](LOKAL-STARTEN.md): Node.js als ZIP daneben legen, `start.bat` doppelklicken. Die Datenbank liegt dann als Ordner `daten` im Projekt (PGlite), ganz ohne Datenbankserver.
-
-## Online stellen (später)
-
-1. **Datenbank**: Bei [Supabase](https://supabase.com) ein Projekt in der Region *Frankfurt (eu-central-1)* anlegen. Unter *Connect* die Verbindungs-URL kopieren.
-2. **Hosting**: Bei [Vercel](https://vercel.com) das GitHub-Repository importieren und diese Umgebungsvariablen setzen (siehe `.env.example`):
-   - `DATABASE_URL`
-   - `ADMIN_PASSWORD`, `TEAM_PASSWORD`
-   - `SESSION_SECRET` (mindestens 32 zufällige Zeichen)
-3. **Tabellen und Grunddaten** einmalig anlegen (lokal mit derselben `DATABASE_URL`):
-   ```bash
-   npm install
-   npx prisma migrate deploy
-   npm run db:seed
-   ```
-
-`DATABASE_URL` entscheidet über die Betriebsart: `file:./daten` nutzt die lokale Ordner-Datenbank, `postgresql://...` einen PostgreSQL-Server.
-
-## Lokal entwickeln
+## Entwickeln und testen
 
 ```bash
-cp .env.example .env   # Werte anpassen
-npm install
-npx prisma migrate deploy
-SEED_BEISPIEL=1 npm run db:seed   # legt Beispiel-Mitarbeiter an
-npm run dev
-npm test
+python app.py --beispiel
+python -m unittest
 ```
