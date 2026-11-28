@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { localDataDir } from "./dbclient";
 
 export type Access = "admin" | "team";
 const COOKIE = "sp_session";
@@ -36,7 +37,8 @@ export async function setSession(access: Access) {
   store.set(COOKIE, `${access}.${sign(access)}`, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Lokal läuft die App über http://localhost, online über https
+    secure: process.env.NODE_ENV === "production" && !localDataDir(),
     path: "/",
     maxAge: 60 * 60 * 24 * 90,
   });

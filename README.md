@@ -23,7 +23,11 @@ Echte Namen, Personalnummern und die Excel-Originale gehören nicht ins Reposito
 
 Next.js 15, TypeScript, Tailwind CSS, Prisma mit PostgreSQL.
 
-## Einrichtung (einmalig)
+## Lokal auf Windows (ohne Installation)
+
+Siehe [LOKAL-STARTEN.md](LOKAL-STARTEN.md): Node.js als ZIP daneben legen, `start.bat` doppelklicken. Die Datenbank liegt dann als Ordner `daten` im Projekt (PGlite), ganz ohne Datenbankserver.
+
+## Online stellen (später)
 
 1. **Datenbank**: Bei [Supabase](https://supabase.com) ein Projekt in der Region *Frankfurt (eu-central-1)* anlegen. Unter *Connect* die Verbindungs-URL kopieren.
 2. **Hosting**: Bei [Vercel](https://vercel.com) das GitHub-Repository importieren und diese Umgebungsvariablen setzen (siehe `.env.example`):
@@ -33,16 +37,18 @@ Next.js 15, TypeScript, Tailwind CSS, Prisma mit PostgreSQL.
 3. **Tabellen und Grunddaten** einmalig anlegen (lokal mit derselben `DATABASE_URL`):
    ```bash
    npm install
-   npx prisma db push
+   npx prisma migrate deploy
    npm run db:seed
    ```
+
+`DATABASE_URL` entscheidet über die Betriebsart: `file:./daten` nutzt die lokale Ordner-Datenbank, `postgresql://...` einen PostgreSQL-Server.
 
 ## Lokal entwickeln
 
 ```bash
 cp .env.example .env   # Werte anpassen
 npm install
-npx prisma db push
+npx prisma migrate deploy
 SEED_BEISPIEL=1 npm run db:seed   # legt Beispiel-Mitarbeiter an
 npm run dev
 npm test
