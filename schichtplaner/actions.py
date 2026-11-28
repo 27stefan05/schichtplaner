@@ -137,7 +137,46 @@ def save_assignments(conn: sqlite3.Connection, f: Form) -> str:
                 rows.append(row)
     conn.execute("DELETE FROM assignment WHERE date = ?", (date,))
     conn.executemany("INSERT INTO assignment(date, position_id, employee_id) VALUES (?,?,?)", rows)
-    return "Einteilung gespeichert."
+    sync_day_codes(conn, f.day("date"))
+    return "Einteilung gespeichert und in den Urlaubsplan übertragen."
+
+
+# Kürzel, die aus der Einteilung entstehen und daher überschrieben werden dürfen
+DUTY_CODES = ("A", "W", "M", "R")
+
+
+def sync_day_codes(conn: sqlite3.Connection, day: dt.date) -> None:
+    """Überträgt die Einteilung eines Tages in den Urlaubsplan (W, M, R, A wie im Excel).
+
+    Abwesenheiten (U, K, AZ ...) und andere von Hand gesetzte Kürzel bleiben unangetastet.
+    Wer da ist, aber keine Position hat (z. B. Meister), bekommt A.
+    """
+    from .planning import load_range
+    date = day.isoformat()
+    info = load_range(conn, day, 1)[0]
+    placeholders = ",".join("?" * len(DUTY_CODES))
+    if not info.assignments:
+        conn.execute(f"DELETE FROM day_entry WHERE date = ? AND code IN ({placeholders})", (date, *DUTY_CODES))
+        return
+    pos_code = dict(conn.execute("SELECT id, COALESCE(day_code, 'A') FROM position").fetchall())
+    wanted: dict[int, str] = {}
+    for pid, eid in info.assignments:
+        code = pos_code.get(pid, "A")
+        # W/M/R hat Vorrang vor A, falls jemand mehrfach eingeteilt ist
+        if wanted.get(eid) in (None, "A"):
+            wanted[eid] = code
+    for e in info.present:
+        wanted.setdefault(e.id, "A")
+    for e in info.active:
+        current = info.codes.get(e.id)
+        if current and current not in DUTY_CODES:
+            continue  # Urlaub, Krank usw. nicht anfassen
+        code = wanted.get(e.id)
+        if code:
+            conn.execute("INSERT INTO day_entry(employee_id, date, code) VALUES (?,?,?) "
+                         "ON CONFLICT(employee_id, date) DO UPDATE SET code = excluded.code", (e.id, date, code))
+        elif current:
+            conn.execute("DELETE FROM day_entry WHERE employee_id = ? AND date = ?", (e.id, date))
 
 
 def copy_assignments(conn: sqlite3.Connection, f: Form) -> str:
@@ -145,6 +184,7 @@ def copy_assignments(conn: sqlite3.Connection, f: Form) -> str:
     conn.execute("DELETE FROM assignment WHERE date = ?", (dst,))
     conn.execute("INSERT INTO assignment(date, position_id, employee_id) "
                  "SELECT ?, position_id, employee_id FROM assignment WHERE date = ?", (dst, src))
+    sync_day_codes(conn, f.day("to"))
     return "Einteilung übernommen."
 
 
@@ -171,6 +211,7 @@ def auto_assign_day(conn: sqlite3.Connection, day: dt.date) -> int:
     conn.execute("DELETE FROM assignment WHERE date = ?", (day.isoformat(),))
     conn.executemany("INSERT INTO assignment(date, position_id, employee_id) VALUES (?,?,?)",
                      [(day.isoformat(), pid, eid) for pid, eid in rows])
+    sync_day_codes(conn, day)
     return len(rows)
 
 
@@ -203,6 +244,8 @@ def save_position_roles(conn: sqlite3.Connection, f: Form) -> str:
     """Feldnamen: r_<positionId> mit Rollen-IDs (mehrfach)"""
     for (pid,) in conn.execute("SELECT id FROM position").fetchall():
         roles = [int(v) for v in f.all(f"r_{pid}")]
+        if f.get(f"code_{pid}"):
+            conn.execute("UPDATE position SET day_code = ? WHERE id = ?", (f.get(f"code_{pid}"), pid))
         conn.execute("DELETE FROM position_role WHERE position_id = ?", (pid,))
         conn.executemany("INSERT INTO position_role(position_id, role_id) VALUES (?, ?)", [(pid, r) for r in roles])
     return "Positionen gespeichert."

@@ -118,6 +118,14 @@ MIGRATIONS = [
     """
     CREATE TABLE import_file (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT, data BLOB NOT NULL);
     """,
+    # 5: Kürzel, das eine Position im Urlaubsplan einträgt (wie im Excel: Warte = W,
+    #    Innenläufer = M, REA-Läufer = R, sonst A)
+    """
+    ALTER TABLE position ADD COLUMN day_code TEXT REFERENCES day_code(code);
+    UPDATE position SET day_code = CASE name
+        WHEN 'Warte 1' THEN 'W' WHEN 'Warte 2' THEN 'W' WHEN 'Innenläufer' THEN 'M'
+        WHEN 'REA-Läufer' THEN 'R' ELSE 'A' END;
+    """,
 ]
 
 ROLES = ["Kraftwerker", "Elektriker", "Meister"]
@@ -147,15 +155,15 @@ CODES = [
     ("K", "Krank", 1, "#69ab46"),
 ]
 
-# Positionen aus "Einteilung Schicht": (Name, Pflicht, mehrere Personen, erlaubte Rollen)
+# Positionen aus "Einteilung Schicht": (Name, Pflicht, mehrere Personen, erlaubte Rollen, Kürzel im Urlaubsplan)
 POSITIONS = [
-    ("Warte 1", 1, 0, ["Kraftwerker"]),
-    ("Warte 2", 0, 0, ["Kraftwerker"]),
-    ("Innenläufer", 1, 0, ["Kraftwerker"]),
-    ("REA-Läufer", 1, 0, ["Kraftwerker"]),
-    ("SE", 1, 1, ["Elektriker"]),
-    ("6. Mann", 0, 0, ["Kraftwerker"]),
-    ("Zusatz", 0, 1, []),
+    ("Warte 1", 1, 0, ["Kraftwerker"], "W"),
+    ("Warte 2", 0, 0, ["Kraftwerker"], "W"),
+    ("Innenläufer", 1, 0, ["Kraftwerker"], "M"),
+    ("REA-Läufer", 1, 0, ["Kraftwerker"], "R"),
+    ("SE", 1, 1, ["Elektriker"], "A"),
+    ("6. Mann", 0, 0, ["Kraftwerker"], "A"),
+    ("Zusatz", 0, 1, [], "A"),
 ]
 
 EXAMPLE_EMPLOYEES = [
@@ -190,10 +198,10 @@ def seed(conn: sqlite3.Connection, examples: bool = False) -> None:
                 "INSERT OR IGNORE INTO day_code(code, label, counts_as_absent, color, sort_order) VALUES (?,?,?,?,?)",
                 (code, label, absent, color, i),
             )
-        for i, (name, required, multiple, roles) in enumerate(POSITIONS):
+        for i, (name, required, multiple, roles, code) in enumerate(POSITIONS):
             cur = conn.execute(
-                "INSERT OR IGNORE INTO position(name, sort_order, required, multiple) VALUES (?,?,?,?)",
-                (name, i, required, multiple),
+                "INSERT OR IGNORE INTO position(name, sort_order, required, multiple, day_code) VALUES (?,?,?,?,?)",
+                (name, i, required, multiple, code),
             )
             if cur.rowcount:
                 for r in roles:

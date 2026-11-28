@@ -421,7 +421,7 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
             + action_form("rolle-neu", "/mitarbeiter",
                           '<input name="name" placeholder="Neue Rolle" class="feld"><button class="knopf2">Hinzufügen</button>', "zeile")
             + '<h2 class="oben">Positionen</h2><p class="klein leise">Wer darf auf welche Position? '
-            'Ohne Haken dürfen alle.</p>'
+            'Ohne Haken dürfen alle. Rechts: welches Kürzel die Einteilung im Urlaubsplan einträgt.</p>'
             + position_roles_form(ctx, roles)
             + '<h2 class="oben">Schichtrhythmus</h2><p class="klein leise">F = Früh, S = Spät, N = Nacht, '
             'F12/N12 = 12 Stunden, - = frei. Der erste Eintrag gilt für den Starttag.</p>'
@@ -435,11 +435,15 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
 
 def position_roles_form(ctx: Ctx, roles: list[sqlite3.Row]) -> str:
     rows = []
+    pos_codes = dict(ctx.conn.execute("SELECT id, day_code FROM position").fetchall())
+    code_opts = [(r["code"], f'{r["code"]} {r["label"]}') for r in load_codes(ctx.conn) if not r["counts_as_absent"]]
     for p in load_positions(ctx.conn):
         checks = "".join(
             f'<label class="haken"><input type="checkbox" name="r_{p.id}" value="{r["id"]}"'
             f'{" checked" if r["id"] in p.allowed_roles else ""}> {esc(r["name"])}</label>' for r in roles)
-        rows.append(f'<div class="zeile umbruch"><b class="breite-pos">{esc(p.name)}</b>{checks}</div>')
+        sel = (f'<label class="haken klein">im Urlaubsplan <select name="code_{p.id}" class="feld">'
+               f'{options(code_opts, pos_codes.get(p.id) or "A")}</select></label>')
+        rows.append(f'<div class="zeile umbruch"><b class="breite-pos">{esc(p.name)}</b>{checks}{sel}</div>')
     return action_form("positionen", "/mitarbeiter", "".join(rows) + '<button class="knopf2 oben">Positionen speichern</button>', "stapel")
 
 

@@ -102,8 +102,26 @@ class AppTest(unittest.TestCase):
                                              "p_1": "2", "p_5": ["6", "7"], "p_2": ""})
         self.assertEqual(len(self.query("SELECT * FROM assignment WHERE date='2026-12-01'")), 3)
         # erneut speichern ersetzt die Einteilung des Tages
-        self.post(c, "/aktion/einteilung", {"zurueck": "/einteilung", "date": "2026-12-01", "p_1": "3"})
-        self.assertEqual(self.query("SELECT employee_id FROM assignment WHERE date='2026-12-01'"), [(3,)])
+        self.post(c, "/aktion/einteilung", {"zurueck": "/einteilung", "date": "2026-12-01", "p_1": "5"})
+        self.assertEqual(self.query("SELECT employee_id FROM assignment WHERE date='2026-12-01'"), [(5,)])
+        # Einteilung landet im Urlaubsplan: Warte = W, wer da ist ohne Position = A, Urlaub bleibt
+        codes = dict(self.query("SELECT employee_id, code FROM day_entry WHERE date='2026-12-01'"))
+        self.assertEqual(codes[5], "W")
+        self.assertEqual(codes[2], "A")
+        self.assertEqual(codes[3], "K")  # krank bleibt krank
+        self.assertEqual(codes[1], "U")
+        self.assertEqual(codes[8], "A")  # Meister
+
+    def test_automatisch_mit_urlaubsplan(self):
+        c = self.client("gelb")
+        self.post(c, "/aktion/urlaub", {"zurueck": "/urlaub", "c_4_2026-12-04": "K"})
+        self.post(c, "/aktion/einteilung-auto", {"zurueck": "/einteilung", "woche": "2026-11-30", "ueberschreiben": "on"})
+        codes = dict(self.query("SELECT employee_id, code FROM day_entry WHERE date='2026-12-04'"))
+        self.assertEqual(codes[4], "K")
+        self.assertEqual(sorted(c for c in codes.values() if c in "WMR"), ["M", "R", "W", "W"])
+        self.assertEqual(codes[8], "A")
+        # freie Tage bleiben leer
+        self.assertEqual(self.query("SELECT * FROM day_entry WHERE date='2026-12-02'"), [])
 
     def test_team_darf_nichts_aendern(self):
         c = self.client("team")
