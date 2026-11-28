@@ -67,9 +67,10 @@ class AppTest(unittest.TestCase):
                                              "p_1": "2", "p_2": "4", "p_3": "1"})
         _, html = self.get(c, "/einteilung/druck?woche=2026-11-27")
         self.assertIn("Personaleinsatz Schicht Gelb", html)
-        self.assertIn("25/11", html)
-        self.assertIn("01/12/26", html)
-        self.assertIn("Do 26/11/", html)
+        self.assertIn("25.11.", html)
+        self.assertIn("01.12.26", html)
+        self.assertIn("Do 26.11.", html)
+        self.assertIn(">Intern<", html)
         self.assertIn("Warte<br>1.", html)
         self.assertEqual(html.count("<b>Beispiel"), 1)  # genau eine fette Warte an dem Tag
         # Stillstand-Warte von Hand festlegen
