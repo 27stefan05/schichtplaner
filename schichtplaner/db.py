@@ -90,42 +90,71 @@ MIGRATIONS = [
     CREATE INDEX shift_task_date ON shift_task(date);
     CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     """,
+    # 2: Warte, Innenläufer, REA-Läufer und 6. Mann nur für Kraftwerker (Meister werden nicht
+    #    eingeteilt). Nur dort, wo noch keine Rollen festgelegt sind.
+    """
+    INSERT INTO position_role(position_id, role_id)
+    SELECT p.id, r.id FROM position p, role r
+    WHERE r.name = 'Kraftwerker'
+      AND p.name IN ('Warte 1', 'Warte 2', 'Innenläufer', 'REA-Läufer', '6. Mann')
+      AND NOT EXISTS (SELECT 1 FROM position_role x WHERE x.position_id = p.id);
+    """,
+    # 3: Farben wie im Excel-Urlaubsplan (nur Codes, deren Farbe noch nie geändert wurde)
+    """
+    CREATE TEMP TABLE farben(code TEXT, alt TEXT, neu TEXT);
+    INSERT INTO farben VALUES
+      ('A','#dcfce7','#a1bd38'), ('W','#bbf7d0','#b5d45b'), ('M','#bbf7d0','#ffa3a6'),
+      ('R','#bbf7d0','#e3d4bc'), ('TD','#e0f2fe','#b3b3b3'), ('U','#fde68a','#c1e3fc'),
+      ('X','#fef3c7','#0078dc'), ('V','#fef9c3','#ffea00'), ('F','#fed7aa','#8cccf7'),
+      ('AZ','#fdba74','#de3a6b'), ('SU','#fcd34d','#ff87bb'), ('MA','#e9d5ff','#5cbcf5'),
+      ('FS','#bae6fd','#b3b3b3'), ('SS','#7dd3fc','#b3b3b3'), ('NS','#a5b4fc','#b3b3b3'),
+      ('EH','#c7d2fe','#e6252e'), ('SEM','#c4b5fd','#ed8c1c'), ('RU','#e5e7eb','#c8c8c8'),
+      ('TZ','#e5e7eb','#ff3399'), ('K','#fecaca','#69ab46');
+    UPDATE day_code SET color = (SELECT neu FROM farben f WHERE f.code = day_code.code)
+    WHERE color = (SELECT alt FROM farben f WHERE f.code = day_code.code);
+    DROP TABLE farben;
+    """,
+    # 4: Zwischenablage für die hochgeladene Excel-Datei (Import in zwei Schritten)
+    """
+    CREATE TABLE import_file (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT, data BLOB NOT NULL);
+    """,
 ]
 
 ROLES = ["Kraftwerker", "Elektriker", "Meister"]
 
-# Legende aus "Urlaubsplan Gelb". counts_as_absent entspricht der Excel-Formel "Anwesende MA".
+# Legende und Farben aus "Urlaubsplan Gelb" (bedingte Formatierung).
+# counts_as_absent entspricht der Excel-Formel "Anwesende MA".
 CODES = [
-    ("A", "Anwesend", 0, "#dcfce7"),
-    ("W", "Warte", 0, "#bbf7d0"),
-    ("M", "Maschine", 0, "#bbf7d0"),
-    ("R", "REA", 0, "#bbf7d0"),
-    ("TD", "Tagdienst", 0, "#e0f2fe"),
-    ("U", "Urlaub", 1, "#fde68a"),
-    ("X", "Geplant", 1, "#fef3c7"),
-    ("V", "Vielleicht", 1, "#fef9c3"),
-    ("F", "Flexitag", 1, "#fed7aa"),
-    ("AZ", "AZV-Tag", 1, "#fdba74"),
-    ("SU", "Sonderurlaub", 1, "#fcd34d"),
-    ("MA", "Mehrarbeit", 1, "#e9d5ff"),
-    ("FS", "Vertretung Früh", 1, "#bae6fd"),
-    ("SS", "Vertretung Spät", 1, "#7dd3fc"),
-    ("NS", "Vertretung Nacht", 1, "#a5b4fc"),
-    ("EH", "Erste-Hilfe-Kurs", 1, "#c7d2fe"),
-    ("SEM", "Seminar", 1, "#c4b5fd"),
-    ("RU", "Ruhestunden", 1, "#e5e7eb"),
-    ("TZ", "Teilzeit", 1, "#e5e7eb"),
-    ("K", "Krank", 1, "#fecaca"),
+    ("A", "Anwesend", 0, "#a1bd38"),
+    ("W", "Warte", 0, "#b5d45b"),
+    ("M", "Maschine", 0, "#ffa3a6"),
+    ("R", "REA", 0, "#e3d4bc"),
+    ("TD", "Tagdienst", 0, "#b3b3b3"),
+    ("U", "Urlaub", 1, "#c1e3fc"),
+    ("X", "Geplant", 1, "#0078dc"),
+    ("V", "Vielleicht", 1, "#ffea00"),
+    ("F", "Flexitag", 1, "#8cccf7"),
+    ("AZ", "AZV-Tag", 1, "#de3a6b"),
+    ("SU", "Sonderurlaub", 1, "#ff87bb"),
+    ("MA", "Mehrarbeit", 1, "#5cbcf5"),
+    ("FS", "Vertretung Früh", 1, "#b3b3b3"),
+    ("SS", "Vertretung Spät", 1, "#b3b3b3"),
+    ("NS", "Vertretung Nacht", 1, "#b3b3b3"),
+    ("EH", "Erste-Hilfe-Kurs", 1, "#e6252e"),
+    ("SEM", "Seminar", 1, "#ed8c1c"),
+    ("RU", "Ruhestunden", 1, "#c8c8c8"),
+    ("TZ", "Teilzeit", 1, "#ff3399"),
+    ("K", "Krank", 1, "#69ab46"),
 ]
 
 # Positionen aus "Einteilung Schicht": (Name, Pflicht, mehrere Personen, erlaubte Rollen)
 POSITIONS = [
-    ("Warte 1", 1, 0, []),
-    ("Warte 2", 0, 0, []),
-    ("Innenläufer", 1, 0, []),
-    ("REA-Läufer", 1, 0, []),
+    ("Warte 1", 1, 0, ["Kraftwerker"]),
+    ("Warte 2", 0, 0, ["Kraftwerker"]),
+    ("Innenläufer", 1, 0, ["Kraftwerker"]),
+    ("REA-Läufer", 1, 0, ["Kraftwerker"]),
     ("SE", 1, 1, ["Elektriker"]),
-    ("6. Mann", 0, 0, []),
+    ("6. Mann", 0, 0, ["Kraftwerker"]),
     ("Zusatz", 0, 1, []),
 ]
 

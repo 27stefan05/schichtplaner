@@ -14,6 +14,10 @@ Doppelklick auf **`start.bat`**. Der Browser öffnet sich mit <http://localhost:
 - Passwort zum Bearbeiten: **gelb**, nur Lesen: **team**
 - Beenden: das schwarze Fenster schließen
 
+## Bisherigen Urlaubsplan übernehmen
+
+Unter **Mitarbeiter** auf "Mitarbeiter und Urlaubsplan aus Excel übernehmen" klicken, die Excel-Datei auswählen und hochladen. In der Vorschau die Jahre wählen und bei allen den Haken entfernen, die nicht übernommen werden sollen. Dann "Jetzt übernehmen".
+
 Zum Ausprobieren mit Beispiel-Mitarbeitern (nur solange noch keine angelegt sind): im Ordner `cmd` öffnen und `start.bat --beispiel` eingeben.
 
 ## Einstellungen

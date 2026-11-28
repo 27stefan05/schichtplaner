@@ -25,6 +25,17 @@ def url_q(value: str) -> str:
     return quote(value, safe="")
 
 
+def color_style(bg: str) -> str:
+    """Hintergrund plus gut lesbare Schriftfarbe (weiß auf dunklen Farben)."""
+    h = bg.lstrip("#")
+    try:
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return f"background:{esc(bg)}"
+    light = (0.299 * r + 0.587 * g + 0.114 * b) > 150
+    return f"background:{esc(bg)};color:{'#0f172a' if light else '#fff'}"
+
+
 def options(items: list[tuple[object, str]], selected: object = None, empty: str | None = None) -> str:
     out = [f'<option value="">{esc(empty)}</option>'] if empty is not None else []
     for value, label in items:

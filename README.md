@@ -7,10 +7,12 @@ Web-App für die Schicht Gelb: Mitarbeiter mit Rollen, Urlaubsplan, Einteilung f
 ## Funktionen
 
 - **Übersicht**: die nächsten 7 Tage mit Schicht (Früh, Spät, Nacht, frei), Besetzung, Abwesenden und Aufgaben zum Abhaken. Für das Handy gemacht.
+- **Automatische Einteilung**: ein Klick teilt die Woche ein. Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. Andere Positionen bleiben im Schichtblock bei derselben Person, über die Blöcke wird nach den letzten 12 Wochen fair verteilt. Meister werden nicht eingeteilt (einstellbar unter "Mitarbeiter" > "Positionen").
 - **Einteilung**: pro Schichttag die Positionen Warte 1/2, Innenläufer, REA-Läufer, SE, 6. Mann und Zusatz. Zur Auswahl stehen nur Kollegen, die da sind und die Rolle haben (SE nur Elektriker). Warnungen bei unbesetzten Pflichtpositionen, Doppelbelegung oder Abwesenheit. "Wie vor 28 Tagen" übernimmt die Einteilung aus dem letzten Durchlauf des Rhythmus.
-- **Urlaubsplan**: Monatsansicht mit den Codes aus der bisherigen Excel-Legende, Zählung "Anwesende MA" und "Atemschutz" wie im Excel, Urlaubstage pro Jahr, Zeiträume für Ferien, Revision und Stillstand.
+- **Urlaubsplan**: Monats- und Jahresansicht mit den Codes und Farben aus der bisherigen Excel-Legende, Zählung "Anwesende MA" und "Atemschutz" wie im Excel, Urlaubstage pro Jahr, Zeiträume für Ferien, Revision und Stillstand.
 - **Aufgaben**: Aufgabenarten mit Pflichtanzahl pro Jahr (z. B. 6 Feuerwehrübungen), Fortschritt pro Mitarbeiter, anteilig bei Ein- oder Austritt im laufenden Jahr.
 - **Mitarbeiter**: anlegen, bearbeiten, Rolle, Atemschutz, Ein- und Austrittsdatum. Ausgeschiedene verschwinden aus der Planung, alte Pläne bleiben erhalten.
+- **Excel-Import**: den bisherigen "Urlaubsplan Gelb" hochladen, Mitarbeiter und Jahre auswählen, übernehmen. Die Datei bleibt auf dem Rechner.
 - **Schichtrhythmus**: 28-Tage-Rhythmus aus dem Urlaubsplan 2026, unter "Mitarbeiter" änderbar.
 
 ## Zugang
@@ -29,6 +31,8 @@ schichtplaner/
   server.py             Webserver (http.server), Anmeldung, Weiterleitungen
   pages.py              Seiten
   actions.py            Speichern, Löschen (nur Schichtführer)
+  autoplan.py           automatische Einteilung
+  xlsx.py, importer.py  Excel lesen und Urlaubsplan übernehmen
   planning.py           Planungsdaten laden (Anwesende, Einteilung, Aufgaben)
   db.py                 SQLite-Datenbank, Aufbau (Migrationen) und Grunddaten
   rhythm.py, quota.py   Schichtrhythmus, anteilige Pflichten

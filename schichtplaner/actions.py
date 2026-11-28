@@ -4,6 +4,9 @@ from __future__ import annotations
 import datetime as dt
 import sqlite3
 
+from collections import Counter
+
+from .autoplan import Person, Pos, plan_day
 from .dates import parse_day
 from .rhythm import parse_pattern
 
@@ -145,6 +148,66 @@ def copy_assignments(conn: sqlite3.Connection, f: Form) -> str:
     return "Einteilung übernommen."
 
 
+HISTORY_DAYS = 84  # 12 Wochen Rückblick für die faire Verteilung
+
+
+def auto_assign_day(conn: sqlite3.Connection, day: dt.date) -> int:
+    """Teilt einen Tag automatisch ein (ersetzt die bisherige Einteilung). Liefert Anzahl Einträge."""
+    from .planning import load_positions, load_range
+    info = load_range(conn, day - dt.timedelta(days=1), 2)
+    prev_day, today_ = info[0], info[1]
+    positions = [Pos(p.id, p.name, p.multiple, p.allowed_roles) for p in load_positions(conn)]
+    present = [Person(e.id, e.name, e.role_id) for e in today_.present]
+    previous = None
+    if prev_day.shift != "-" and prev_day.assignments:
+        previous = {}
+        for pid, eid in prev_day.assignments:
+            previous.setdefault(pid, []).append(eid)
+    history: Counter = Counter()
+    for r in conn.execute("SELECT employee_id, position_id FROM assignment WHERE date >= ? AND date < ?",
+                          ((day - dt.timedelta(days=HISTORY_DAYS)).isoformat(), day.isoformat())):
+        history[(r[0], r[1])] += 1
+    rows = plan_day(positions, present, previous, history)
+    conn.execute("DELETE FROM assignment WHERE date = ?", (day.isoformat(),))
+    conn.executemany("INSERT INTO assignment(date, position_id, employee_id) VALUES (?,?,?)",
+                     [(day.isoformat(), pid, eid) for pid, eid in rows])
+    return len(rows)
+
+
+def auto_assign(conn: sqlite3.Connection, f: Form) -> str:
+    """Einzelner Tag (Feld 'date') oder alle noch leeren Schichttage einer Woche (Feld 'woche')."""
+    from .planning import get_rhythm
+    from .rhythm import shift_on
+    if f.get("date"):
+        auto_assign_day(conn, f.day("date"))
+        return "Tag automatisch eingeteilt. Bitte prüfen und bei Bedarf anpassen."
+    monday = f.day("woche")
+    anchor, pattern = get_rhythm(conn)
+    overwrite = f.checked("ueberschreiben")
+    count = 0
+    for i in range(7):
+        day = monday + dt.timedelta(days=i)
+        if shift_on(day, anchor, pattern) == "-":
+            continue
+        has = conn.execute("SELECT 1 FROM assignment WHERE date = ? LIMIT 1", (day.isoformat(),)).fetchone()
+        if has and not overwrite:
+            continue
+        auto_assign_day(conn, day)
+        count += 1
+    if not count:
+        return "Alle Schichttage dieser Woche sind schon eingeteilt."
+    return f"{count} Tage automatisch eingeteilt. Bitte prüfen und bei Bedarf anpassen."
+
+
+def save_position_roles(conn: sqlite3.Connection, f: Form) -> str:
+    """Feldnamen: r_<positionId> mit Rollen-IDs (mehrfach)"""
+    for (pid,) in conn.execute("SELECT id FROM position").fetchall():
+        roles = [int(v) for v in f.all(f"r_{pid}")]
+        conn.execute("DELETE FROM position_role WHERE position_id = ?", (pid,))
+        conn.executemany("INSERT INTO position_role(position_id, role_id) VALUES (?, ?)", [(pid, r) for r in roles])
+    return "Positionen gespeichert."
+
+
 # ---------------------------------------------------------------- Aufgaben
 
 def save_task_type(conn: sqlite3.Connection, f: Form) -> str:
@@ -210,6 +273,8 @@ ACTIONS = {
     "zeitraum-loeschen": delete_period,
     "einteilung": save_assignments,
     "einteilung-kopieren": copy_assignments,
+    "einteilung-auto": auto_assign,
+    "positionen": save_position_roles,
     "aufgabenart": save_task_type,
     "aufgabenart-loeschen": delete_task_type,
     "erledigt": add_completions,
@@ -218,3 +283,12 @@ ACTIONS = {
     "aufgabe-umschalten": toggle_shift_task,
     "aufgabe-loeschen": delete_shift_task,
 }
+
+
+def _register_import():
+    from .import_page import discard, run_import
+    ACTIONS["import-ausfuehren"] = run_import
+    ACTIONS["import-verwerfen"] = discard
+
+
+_register_import()

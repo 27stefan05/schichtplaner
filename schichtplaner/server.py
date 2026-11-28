@@ -1,6 +1,8 @@
 """Webserver auf Basis von http.server (Python-Standardbibliothek)."""
 from __future__ import annotations
 
+import email.parser
+import email.policy
 import mimetypes
 import sqlite3
 import traceback
@@ -62,6 +64,22 @@ def make_handler(cfg: Config):
 
         def access(self) -> str | None:
             return auth.read_access(cfg.secret, self.headers.get("Cookie"))
+
+        def read_upload(self) -> tuple[str, bytes]:
+            """multipart/form-data mit einer Datei im Feld 'datei'."""
+            from .import_page import MAX_UPLOAD
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_UPLOAD + 100_000:
+                raise ValueError("Datei ist zu groß (höchstens 20 MB)")
+            ctype = self.headers.get("Content-Type", "")
+            if not ctype.startswith("multipart/form-data"):
+                raise ValueError("Bitte eine Datei auswählen")
+            raw = b"Content-Type: " + ctype.encode() + b"\r\n\r\n" + self.rfile.read(length)
+            msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(raw)
+            for part in msg.iter_parts():
+                if part.get_param("name", header="content-disposition") == "datei":
+                    return part.get_filename() or "datei.xlsx", part.get_payload(decode=True) or b""
+            raise ValueError("Bitte eine Datei auswählen")
 
         def read_form(self) -> Form:
             length = int(self.headers.get("Content-Length") or 0)
@@ -125,6 +143,8 @@ def make_handler(cfg: Config):
             path = urlsplit(self.path).path
             if not self.same_origin():
                 return self.send_html("Anfrage abgelehnt", 403)
+            if path == "/import/hochladen":
+                return self.handle_upload()
             try:
                 form = self.read_form()
             except (ValueError, UnicodeDecodeError):
@@ -161,6 +181,20 @@ def make_handler(cfg: Config):
             finally:
                 conn.close()
             self.redirect(with_param(back, "hinweis", notice))
+
+        def handle_upload(self):
+            from .import_page import store_upload
+            if self.access() != "admin":
+                return self.redirect("/login")
+            conn = self.conn()
+            try:
+                name, data = self.read_upload()
+                store_upload(conn, name, data)
+            except ValueError as e:
+                return self.redirect(with_param("/import", "fehler", str(e)))
+            finally:
+                conn.close()
+            self.redirect("/import")
 
     return Handler
 

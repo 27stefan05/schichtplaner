@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from .dates import (MONATE, WOCHENTAGE, add_months, fmt_date, fmt_day, is_weekend, iso_week,
                     month_days, parse_day_or, start_of_week, today)
-from .html import action_form, attr, esc, hidden, options
+from .html import action_form, attr, color_style, esc, hidden, options
 from .planning import get_rhythm, load_codes, load_employees, load_periods, load_positions, load_range
 from .quota import is_active_on, prorated_quota
 from .rhythm import CSS, LABEL, SHORT, is_workday
@@ -121,6 +121,16 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
                    f"/einteilung?woche={monday + dt.timedelta(days=7)}", "/einteilung",
                    f"Einteilung KW {iso_week(monday)} ({fmt_day(monday)} bis {fmt_day(sunday)})")]
     back = f"/einteilung?woche={monday}"
+    if ctx.admin:
+        out.append('<section class="karte">' + action_form(
+            "einteilung-auto", back,
+            hidden("woche", monday.isoformat()) +
+            '<button class="knopf2 hervor">Woche automatisch einteilen</button>'
+            '<label class="haken klein"><input type="checkbox" name="ueberschreiben"> '
+            'auch Tage neu einteilen, die schon eingeteilt sind</label>', "zeile umbruch")
+            + '<p class="klein">Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. '
+            'Die übrigen Positionen werden nach den letzten 12 Wochen fair verteilt. '
+            'Danach kannst du alles von Hand anpassen.</p></section>')
     for d in days:
         if not is_workday(d.shift):
             out.append(f'<div class="frei-zeile"><b>{fmt_day(d.date)}</b> {badge(d.shift)}</div>')
@@ -165,7 +175,10 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
                 "einteilung-kopieren", back,
                 hidden("from", prev.isoformat()) + hidden("to", d.key) +
                 f'<button class="knopf2" title="Einteilung vom {fmt_day(prev)} übernehmen">Wie vor {cycle} Tagen ({fmt_day(prev)})</button>',
-                "oben"))
+                "oben inline"))
+            out.append(action_form("einteilung-auto", back, hidden("date", d.key) +
+                                   '<button class="knopf2" title="Diesen Tag neu automatisch einteilen">Automatisch</button>',
+                                   "oben inline"))
         else:
             out.append(body)
         out.append("</section>")
@@ -174,7 +187,84 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
 
 # ---------------------------------------------------------------- Urlaubsplan
 
+def view_switch(month_href: str, year_href: str, current: str) -> str:
+    return (f'<div class="umschalter"><a href={attr(month_href)} class="{"aktiv" if current == "monat" else ""}">Monat</a>'
+            f'<a href={attr(year_href)} class="{"aktiv" if current == "jahr" else ""}">Jahr</a></div>')
+
+
+SUM_CODES = ["U", "AZ", "F", "K", "SEM"]
+
+
+def vacation_year_page(ctx: Ctx, year: int) -> tuple[str, str]:
+    first = dt.date(year, 1, 1)
+    count = (dt.date(year + 1, 1, 1) - first).days
+    days = load_range(ctx.conn, first, count)
+    employees = [e for e in load_employees(ctx.conn)
+                 if e.entry <= dt.date(year, 12, 31) and (not e.exit or e.exit >= first)]
+    codes = load_codes(ctx.conn)
+    color = {r["code"]: r["color"] for r in codes}
+    t = today()
+
+    month_head = "".join(
+        f'<th colspan="{len(month_days(year, m))}" class="monat"><a href="/urlaub?monat={year}-{m:02d}">{MONATE[m - 1]}</a></th>'
+        for m in range(1, 13))
+    day_head = "".join(
+        f'<th class="{"we " if is_weekend(d.date) else ""}{"heute" if d.date == t else ""}'
+        f'{" mstart" if d.date.day == 1 else ""}">{d.date.day}</th>' for d in days)
+    shift_head = "".join(f'<th class="{CSS[d.shift]}{" mstart" if d.date.day == 1 else ""}" title="{LABEL[d.shift]}">'
+                         f'{SHORT[d.shift][:1]}</th>' for d in days)
+    sums_head = "".join(f"<th>{c}</th>" for c in SUM_CODES)
+    rows = []
+    for e in employees:
+        cells = []
+        tally: dict[str, int] = {}
+        for d in days:
+            ms = " mstart" if d.date.day == 1 else ""
+            if not is_active_on(d.date, e.entry, e.exit):
+                cells.append(f'<td class="inaktiv{ms}"></td>')
+                continue
+            code = d.codes.get(e.id, "")
+            if code:
+                tally[code] = tally.get(code, 0) + 1
+            style = f' style="{color_style(color[code])}"' if code in color else ""
+            cls = ("we" if is_weekend(d.date) and not code else "") + ms
+            cells.append(f'<td class="{cls}"{style} title="{fmt_date(d.date)}">{esc(code)}</td>')
+        tag = '<span class="as" title="Atemschutzträger">AS</span>' if e.breathing_protection else ""
+        sums = "".join(f'<td class="zahl">{tally.get(c, 0)}</td>' for c in SUM_CODES)
+        rows.append(f'<tr><th class="name">{esc(e.name)}{tag}</th>{"".join(cells)}{sums}</tr>')
+    work = [len(d.present) for d in days if is_workday(d.shift)]
+    low = min(work) if work and min(work) < max(work) else None
+    present_row = "".join(
+        f'<td class="zahl{" rot" if is_workday(d.shift) and len(d.present) == low else ""}'
+        f'{" mstart" if d.date.day == 1 else ""}">{len(d.present) if is_workday(d.shift) else ""}</td>' for d in days)
+    bp_row = "".join(f'<td class="zahl{" mstart" if d.date.day == 1 else ""}">'
+                     f'{d.breathing_present if is_workday(d.shift) else ""}</td>' for d in days)
+    empty = "<td></td>" * len(SUM_CODES)
+    table = (
+        '<div class="tabelle-scroll" id="jahr"><table class="plan jahr"><thead>'
+        f'<tr><th class="name"></th>{month_head}<th colspan="{len(SUM_CODES)}">Summe {year}</th></tr>'
+        f'<tr><th class="name">Mitarbeiter</th>{day_head}{sums_head}</tr>'
+        f'<tr><th class="name leise">Schicht</th>{shift_head}{empty}</tr></thead><tbody>'
+        + "".join(rows) +
+        f'<tr class="summe"><th class="name">Anwesende MA</th>{present_row}{empty}</tr>'
+        f'<tr><th class="name">Atemschutz</th>{bp_row}{empty}</tr></tbody></table></div>'
+    )
+    out = [nav_bar(f"/urlaub?jahr={year - 1}", f"/urlaub?jahr={year + 1}", f"/urlaub?jahr={t.year}",
+                   f"Urlaubsplan {year}"),
+           view_switch(f"/urlaub?monat={year}-{(t.month if year == t.year else 1):02d}", f"/urlaub?jahr={year}", "jahr"),
+           table,
+           '<p class="klein">Zum Eintragen auf einen Monat klicken. Rote Zahl = Tag mit den wenigsten Anwesenden.</p>']
+    # zum heutigen Monat scrollen
+    if year == t.year:
+        out.append('<script>(function(){var c=document.getElementById("jahr"),h=c&&c.querySelector(".heute");'
+                   'if(h)c.scrollLeft=Math.max(0,h.offsetLeft-200);})();</script>')
+    return "Urlaubsplan Jahr", "".join(out)
+
+
 def vacation_page(ctx: Ctx) -> tuple[str, str]:
+    j = ctx.query.get("jahr", "")
+    if j.isdigit() and len(j) == 4:
+        return vacation_year_page(ctx, int(j))
     t = today()
     year, month = t.year, t.month
     m = ctx.query.get("monat", "")
@@ -206,7 +296,7 @@ def vacation_page(ctx: Ctx) -> tuple[str, str]:
                 cells.append('<td class="inaktiv"></td>')
                 continue
             code = d.codes.get(e.id, "")
-            style = f' style="background:{esc(color[code])}"' if code in color else ""
+            style = f' style="{color_style(color[code])}"' if code in color else ""
             cls = "we" if is_weekend(d.date) and not code else ""
             if ctx.admin:
                 inner = (f'<select name="c_{e.id}_{d.key}" class="zelle" aria-label={attr(e.name + " " + d.key)}>'
@@ -232,15 +322,18 @@ def vacation_page(ctx: Ctx) -> tuple[str, str]:
     py, pm = add_months(year, month, -1)
     ny, nm = add_months(year, month, 1)
     out = [nav_bar(f"/urlaub?monat={py}-{pm:02d}", f"/urlaub?monat={ny}-{nm:02d}", "/urlaub",
-                   f"Urlaubsplan {MONATE[month - 1]} {year}")]
+                   f"Urlaubsplan {MONATE[month - 1]} {year}"),
+           view_switch(f"/urlaub?monat={year}-{month:02d}", f"/urlaub?jahr={year}", "monat")]
     back = f"/urlaub?monat={year}-{month:02d}"
     if ctx.admin:
         out.append(action_form("urlaub", back, table + '<button class="knopf oben">Monat speichern</button>'))
     else:
         out.append(table)
     legend = "".join(
-        f'<span class="code" style="background:{esc(r["color"])}"><b>{esc(r["code"])}</b> {esc(r["label"])}'
+        f'<span class="code" style="{color_style(r["color"])}"><b>{esc(r["code"])}</b> {esc(r["label"])}'
         f'{"" if r["counts_as_absent"] else " (zählt als anwesend)"}</span>' for r in codes)
+    if ctx.admin:
+        out.append('<p><a class="knopf2" href="/import">Aus Excel übernehmen</a></p>')
     out.append(f'<details class="karte"><summary>Legende</summary><div class="zeile umbruch">{legend}</div></details>')
 
     periods = load_periods(ctx.conn, first, last)
@@ -290,7 +383,10 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
     t = today()
     active = [e for e in employees if is_active_on(t, e.entry, e.exit) or e.entry > t]
     former = [e for e in employees if e not in active]
-    out = [f"<h1>Mitarbeiter ({len(active)})</h1>", '<div class="karte liste-karte">']
+    out = [f"<h1>Mitarbeiter ({len(active)})</h1>"]
+    if ctx.admin:
+        out.append('<p><a class="knopf2 hervor" href="/import">Mitarbeiter und Urlaubsplan aus Excel übernehmen</a></p>')
+    out.append('<div class="karte liste-karte">')
     for e in active:
         tags = f'<span class="etikett">{esc(e.role)}</span>'
         if e.breathing_protection:
@@ -324,6 +420,9 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
             f'<p>{esc(", ".join(r["name"] for r in roles))}</p>'
             + action_form("rolle-neu", "/mitarbeiter",
                           '<input name="name" placeholder="Neue Rolle" class="feld"><button class="knopf2">Hinzufügen</button>', "zeile")
+            + '<h2 class="oben">Positionen</h2><p class="klein leise">Wer darf auf welche Position? '
+            'Ohne Haken dürfen alle.</p>'
+            + position_roles_form(ctx, roles)
             + '<h2 class="oben">Schichtrhythmus</h2><p class="klein leise">F = Früh, S = Spät, N = Nacht, '
             'F12/N12 = 12 Stunden, - = frei. Der erste Eintrag gilt für den Starttag.</p>'
             + action_form("rhythmus", "/mitarbeiter",
@@ -332,6 +431,16 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
                           '<button class="knopf2">Rhythmus speichern</button>', "stapel")
             + "</section>")
     return "Mitarbeiter", "".join(out)
+
+
+def position_roles_form(ctx: Ctx, roles: list[sqlite3.Row]) -> str:
+    rows = []
+    for p in load_positions(ctx.conn):
+        checks = "".join(
+            f'<label class="haken"><input type="checkbox" name="r_{p.id}" value="{r["id"]}"'
+            f'{" checked" if r["id"] in p.allowed_roles else ""}> {esc(r["name"])}</label>' for r in roles)
+        rows.append(f'<div class="zeile umbruch"><b class="breite-pos">{esc(p.name)}</b>{checks}</div>')
+    return action_form("positionen", "/mitarbeiter", "".join(rows) + '<button class="knopf2 oben">Positionen speichern</button>', "stapel")
 
 
 # ---------------------------------------------------------------- Aufgaben
@@ -421,7 +530,15 @@ def task_type_form(tt) -> str:
     return action_form("aufgabenart", "/aufgaben", body, "zeile umbruch oben")
 
 
+def import_route(ctx: Ctx) -> tuple[str, str]:
+    from .import_page import page
+    if not ctx.admin:
+        return "Import", '<p class="fehler">Nur Schichtführer dürfen importieren.</p>'
+    return "Import", page(ctx.conn, ctx.query.get("jahre", ""))
+
+
 ROUTES = {
+    "/import": import_route,
     "/": overview,
     "/einteilung": assignment_page,
     "/urlaub": vacation_page,

@@ -113,3 +113,15 @@ table { border-collapse: collapse; font-size: .75rem; }
 .balken { height: 6px; width: 6rem; background: #f1f5f9; border-radius: 3px; margin-top: 4px; }
 .balken div { height: 6px; border-radius: 3px; background: var(--gelb); }
 .balken div.voll { background: #22c55e; }
+.inline { display: inline-block; margin-right: 8px; }
+.hervor { border-color: var(--gelb); background: #fef9c3; font-weight: 600; }
+.breite-pos { min-width: 7rem; }
+.umschalter { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; margin: 0 0 12px; }
+.umschalter a { padding: 4px 14px; text-decoration: none; font-size: .85rem; background: #fff; }
+.umschalter a.aktiv { background: var(--gelb-hell); font-weight: 600; }
+.plan.jahr th, .plan.jahr td { min-width: 1.35rem; font-size: .65rem; padding: 2px 0; }
+.plan.jahr .name { min-width: 0; font-size: .75rem; padding: 2px 8px; }
+.plan.jahr .mstart { border-left: 2px solid #94a3b8; }
+.plan.jahr .monat { border-left: 2px solid #94a3b8; font-weight: 600; font-size: .75rem; }
+.plan .heute { background: var(--gelb-hell); font-weight: 700; }
+.zelle { color: inherit; }
