@@ -22,6 +22,7 @@ class Employee:
     entry: dt.date
     exit: dt.date | None
     sort_order: int
+    warte: str = "normal"
 
     @property
     def name(self) -> str:
@@ -35,6 +36,7 @@ class Position:
     required: bool
     multiple: bool
     allowed_roles: set[int]
+    day_code: str = "A"
 
     def can_hold(self, e: Employee) -> bool:
         return not self.allowed_roles or e.role_id in self.allowed_roles
@@ -81,7 +83,7 @@ def load_employees(conn: sqlite3.Connection) -> list[Employee]:
             role_id=r["role_id"], role=r["role"], breathing_protection=bool(r["breathing_protection"]),
             entry=dt.date.fromisoformat(r["entry_date"]),
             exit=dt.date.fromisoformat(r["exit_date"]) if r["exit_date"] else None,
-            sort_order=r["sort_order"],
+            sort_order=r["sort_order"], warte=r["warte"] or "normal",
         )
         for r in rows
     ]
@@ -92,7 +94,8 @@ def load_positions(conn: sqlite3.Connection) -> list[Position]:
     for r in conn.execute("SELECT position_id, role_id FROM position_role"):
         roles.setdefault(r[0], set()).add(r[1])
     return [
-        Position(r["id"], r["name"], bool(r["required"]), bool(r["multiple"]), roles.get(r["id"], set()))
+        Position(r["id"], r["name"], bool(r["required"]), bool(r["multiple"]), roles.get(r["id"], set()),
+                 r["day_code"] or "A")
         for r in conn.execute("SELECT * FROM position ORDER BY sort_order")
     ]
 

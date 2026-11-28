@@ -10,6 +10,7 @@ from .dates import (MONATE, WOCHENTAGE, add_months, fmt_date, fmt_day, is_weeken
 from .html import action_form, attr, color_style, esc, hidden, options
 from .planning import get_rhythm, load_codes, load_employees, load_periods, load_positions, load_range
 from .quota import is_active_on, prorated_quota
+from .print_page import load_standstill, standstill_person, warte_people
 from .rhythm import CSS, LABEL, SHORT, is_workday, next_week_start, prev_week_start, week_name, week_start
 
 
@@ -118,6 +119,7 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
     positions = load_positions(ctx.conn)
     names = {e.id: e.name for e in load_employees(ctx.conn)}
     cycle = len(pattern)
+    standstill = load_standstill(ctx.conn, monday, 7)
     sunday = monday + dt.timedelta(days=6)
     out = [nav_bar(f"/einteilung?woche={prev_week_start(monday, anchor, pattern)}",
                    f"/einteilung?woche={next_week_start(monday, anchor, pattern)}",
@@ -129,6 +131,7 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
             "einteilung-auto", back,
             hidden("woche", monday.isoformat()) +
             '<button class="knopf2 hervor">Schichtwoche automatisch einteilen</button>'
+            f'<a class="knopf2" href="/einteilung/druck?woche={monday}" target="_blank">Drucken</a>'
             '<label class="haken klein"><input type="checkbox" name="ueberschreiben"> '
             'auch Tage neu einteilen, die schon eingeteilt sind</label>', "zeile umbruch")
             + '<p class="klein">Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. '
@@ -167,6 +170,17 @@ def assignment_page(ctx: Ctx) -> tuple[str, str]:
             else:
                 fields.append(f'<div class="feldgruppe"><span class="leise">{label}</span>'
                               f'<div>{esc(", ".join(names.get(i, "?") for i in current) or "-")}</div></div>')
+        if ctx.admin:
+            warte_ids = warte_people(d, positions)
+            if len(warte_ids) > 1:
+                auto = standstill_person(d, positions, None)
+                chosen = standstill.get(d.key)
+                opts = [(i, names.get(i, "?")) for i in warte_ids]
+                fields.append(
+                    '<label class="feldgruppe"><span class="leise">Bei Stillstand in der Warte (fett)</span>'
+                    f'<select name="stillstand" class="feld">'
+                    f'{options(opts, chosen if chosen in warte_ids else None, "automatisch: " + names.get(auto, "?"))}'
+                    '</select></label>')
         body = f'<div class="raster4">{"".join(fields)}</div>'
         if unassigned:
             body += f'<p class="klein">Noch frei: {esc(", ".join(unassigned))}</p>'
@@ -363,6 +377,9 @@ def vacation_page(ctx: Ctx) -> tuple[str, str]:
 
 # ---------------------------------------------------------------- Mitarbeiter
 
+WARTE_MODES = {"normal": "normal", "wenig": "Weniger Warte (kein Blockfahrer)", "dauer": "Dauerwarte"}
+
+
 def employee_form(ctx: Ctx, roles: list[sqlite3.Row], e=None) -> str:
     v = (lambda x: "" if x is None else x)
     body = f"""
@@ -375,6 +392,7 @@ def employee_form(ctx: Ctx, roles: list[sqlite3.Row], e=None) -> str:
 <label>Austritt (leer = aktiv)<input type="date" name="exit_date" class="feld" value="{e.exit.isoformat() if e and e.exit else ""}"></label>
 <label>Reihenfolge<input type="number" name="sort_order" class="feld" value="{e.sort_order if e else 0}"></label>
 <label class="haken"><input type="checkbox" name="breathing_protection"{" checked" if e and e.breathing_protection else ""}> Atemschutzträger</label>
+<label>Warte<select name="warte" class="feld">{options(list(WARTE_MODES.items()), e.warte if e else "normal")}</select></label>
 </div>
 <button class="knopf">{"Speichern" if e else "Mitarbeiter anlegen"}</button>"""
     return action_form("mitarbeiter", "/mitarbeiter", (hidden("id", e.id) if e else "") + body)
@@ -394,6 +412,8 @@ def employees_page(ctx: Ctx) -> tuple[str, str]:
         tags = f'<span class="etikett">{esc(e.role)}</span>'
         if e.breathing_protection:
             tags += '<span class="etikett orange">Atemschutz</span>'
+        if e.warte != "normal":
+            tags += f'<span class="etikett">{esc(WARTE_MODES.get(e.warte, e.warte))}</span>'
         if e.entry > t:
             tags += f'<span class="klein">ab {fmt_date(e.entry)}</span>'
         if e.exit:
@@ -543,6 +563,19 @@ def import_route(ctx: Ctx) -> tuple[str, str]:
         return "Import", '<p class="fehler">Nur Schichtführer dürfen importieren.</p>'
     return "Import", page(ctx.conn, ctx.query.get("jahre", ""))
 
+
+def print_route(ctx: Ctx) -> str:
+    from .print_page import render
+    anchor, pattern = get_rhythm(ctx.conn)
+    fallback = next_week_start(week_start(today(), anchor, pattern), anchor, pattern)
+    start = week_start(parse_day_or(ctx.query.get("woche"), fallback), anchor, pattern)
+    return render(ctx.conn, start, ctx.admin, ctx.query.get("fehler", ""))
+
+
+# Seiten ohne den normalen Rahmen (z. B. zum Drucken)
+RAW_ROUTES = {
+    "/einteilung/druck": print_route,
+}
 
 ROUTES = {
     "/import": import_route,

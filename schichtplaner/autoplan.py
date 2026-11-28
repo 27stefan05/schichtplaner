@@ -9,6 +9,9 @@ Regeln (nach Stefans Vorgaben und der bisherigen Excel-Einteilung):
    Bei Gleichstand zählt, wer insgesamt am wenigsten eingeteilt war.
 4. Positionen, auf die mehrere Personen dürfen (z. B. SE), bekommen alle passenden Anwesenden,
    außer "Zusatz", das bleibt frei für Hand-Einträge.
+5. Warte-Einstellung im Profil: "dauer" (Dauerwarte, z. B. nach Verletzung) sitzt immer auf
+   Warte 1 bzw. Warte 2 und bekommt sonst nichts. "wenig" (kein Blockfahrer) kommt nur in die
+   Warte und ins tauschende Warte-Paar, wenn sonst niemand passt.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 WARTE = "Warte 1"
+WARTE2 = "Warte 2"
 INNEN = "Innenläufer"
 # Reihenfolge, in der Einzelpositionen besetzt werden; nicht genannte kommen danach
 ORDER = [WARTE, INNEN, "REA-Läufer", "SE", "Warte 2", "6. Mann"]
@@ -38,6 +42,7 @@ class Person:
     id: int
     name: str
     role_id: int
+    warte: str = "normal"  # normal, wenig (kein Blockfahrer), dauer (Dauerwarte)
 
 
 def plan_day(
@@ -65,29 +70,50 @@ def plan_day(
 
     def fairest(pos: Pos, extra: Counter | None = None) -> Person | None:
         cands = [p for p in free.values() if pos.ok(p.role_id)]
+        if pos.name in (WARTE, WARTE2):
+            cands = [p for p in cands if p.warte != "wenig"] or cands
         if not cands:
             return None
         return min(cands, key=lambda p: (history[(p.id, pos.id)] + (extra or Counter())[p.id], total[p.id], p.name))
 
-    # 1. Warte-Paar
+    # 0. Dauerwarte: feste Plätze in der Warte, wer gestern Warte 1 hatte, behält sie
     w, i = by_name.get(WARTE), by_name.get(INNEN)
-    if w and i:
+    prev_w1 = (previous or {}).get(w.id, []) if w else []
+    fixed = sorted((p for p in free.values() if p.warte == "dauer"),
+                   key=lambda p: (p.id not in prev_w1, p.name))
+    for slot in (w, by_name.get(WARTE2)):
+        if slot and fixed:
+            take(slot, fixed.pop(0))
+    for p in fixed:  # mehr Dauerwarten als Plätze: bleiben ohne Position
+        free.pop(p.id, None)
+    taken = {pid for pid, _ in result}
+
+    # 1. Warte-Paar
+    if w and i and w.id in taken:
+        # Warte ist durch Dauerwarte besetzt: Innenläufer bleibt möglichst derselbe
+        prev_i = [e for e in (previous or {}).get(i.id, []) if e in free]
+        p = free[prev_i[0]] if prev_i and i.ok(free[prev_i[0]].role_id) else fairest(i)
+        if p:
+            take(i, p)
+    elif w and i:
         prev_w = (previous or {}).get(w.id, [])
         prev_i = (previous or {}).get(i.id, [])
         if prev_w and prev_i and prev_w[0] in free and prev_i[0] in free \
-                and w.ok(free[prev_i[0]].role_id) and i.ok(free[prev_w[0]].role_id):
+                and w.ok(free[prev_i[0]].role_id) and i.ok(free[prev_w[0]].role_id) \
+                and free[prev_i[0]].warte != "wenig":
             a, b = free[prev_i[0]], free[prev_w[0]]  # tauschen
             take(w, a)
             take(i, b)
         else:
             # Wer im Block schon auf einer der beiden war, bleibt möglichst im Paar
-            keep = next((free[e] for e in prev_w + prev_i if e in free), None)
+            keep = next((free[e] for e in prev_w + prev_i if e in free and free[e].warte != "wenig"), None)
             both = Counter()
             for p in free.values():
                 both[p.id] = history[(p.id, w.id)] + history[(p.id, i.id)]
             first = keep
             if first is None:
                 cands = [p for p in free.values() if w.ok(p.role_id) and i.ok(p.role_id)]
+                cands = [p for p in cands if p.warte != "wenig"] or cands
                 first = min(cands, key=lambda p: (both[p.id], total[p.id], p.name)) if cands else None
             if first:
                 # wer zuletzt Innenläufer war (oder seltener Warte hatte), geht in die Warte
@@ -111,7 +137,8 @@ def plan_day(
 
     # 2./3. übrige Positionen
     done = {WARTE, INNEN}
-    rest = sorted((p for p in positions if p.name not in done and p.name not in LEFT_EMPTY),
+    taken = {pid for pid, _ in result}
+    rest = sorted((p for p in positions if p.name not in done and p.name not in LEFT_EMPTY and p.id not in taken),
                   key=lambda p: ORDER.index(p.name) if p.name in ORDER else len(ORDER))
     for pos in rest:
         if pos.multiple:

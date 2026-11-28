@@ -61,3 +61,35 @@ class AutoPlan(unittest.TestCase):
         present = [Person(1, "A", KW), Person(6, "Elek1", EL)]
         d = as_dict(plan_day(POS, present, None, Counter()))
         self.assertEqual(sum(len(v) for v in d.values()), 2)
+
+
+class WarteEinstellung(unittest.TestCase):
+    def team(self, **modes):
+        return [Person(p.id, p.name, p.role_id, modes.get(p.name, "normal")) for p in TEAM]
+
+    def test_dauerwarte_immer_in_der_warte(self):
+        team = self.team(C="dauer")
+        prev = None
+        for _ in range(4):
+            d = as_dict(plan_day(POS, team, prev, Counter()))
+            self.assertEqual(d[1], [3])
+            self.assertNotIn(3, [e for pid, es in d.items() if pid != 1 for e in es])
+            self.assertEqual(len(d[3]), 1)
+            prev = d
+
+    def test_zwei_dauerwarten(self):
+        d = as_dict(plan_day(POS, self.team(C="dauer", D="dauer"), None, Counter()))
+        self.assertEqual(sorted(d[1] + d[2]), [3, 4])
+
+    def test_wenig_warte_nicht_im_paar(self):
+        team = self.team(A="wenig")
+        prev = None
+        for _ in range(6):
+            d = as_dict(plan_day(POS, team, prev, Counter()))
+            self.assertNotIn(1, d[1] + d[2])
+            prev = d
+
+    def test_wenig_warte_wenn_sonst_keiner(self):
+        team = [p for p in self.team(A="wenig") if p.name in ("A", "B")]
+        d = as_dict(plan_day(POS, team, None, Counter()))
+        self.assertEqual(sorted(d[1] + d[3]), [1, 2])

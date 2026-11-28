@@ -126,6 +126,15 @@ MIGRATIONS = [
         WHEN 'Warte 1' THEN 'W' WHEN 'Warte 2' THEN 'W' WHEN 'Innenläufer' THEN 'M'
         WHEN 'REA-Läufer' THEN 'R' ELSE 'A' END;
     """,
+    # 6: Wer bei Block-Stillstand in der Warte ist (im Ausdruck fett, wie im Excel) und
+    #    Warte-Einstellung je Mitarbeiter (normal, wenig = kein Blockfahrer, dauer = Dauerwarte)
+    """
+    ALTER TABLE employee ADD COLUMN warte TEXT NOT NULL DEFAULT 'normal';
+    CREATE TABLE standstill (
+        date TEXT PRIMARY KEY,
+        employee_id INTEGER NOT NULL REFERENCES employee(id) ON DELETE CASCADE
+    );
+    """,
 ]
 
 ROLES = ["Kraftwerker", "Elektriker", "Meister"]

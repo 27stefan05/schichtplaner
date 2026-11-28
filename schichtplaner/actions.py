@@ -58,13 +58,14 @@ def save_employee(conn: sqlite3.Connection, f: Form) -> str:
         raise ValueError("Austritt liegt vor dem Eintritt")
     values = (f.opt("first_name"), last, f.opt("personnel_no"), f.int("role_id"),
               int(f.checked("breathing_protection")), entry.isoformat(),
-              exit_.isoformat() if exit_ else None, int(f.get("sort_order") or 0))
+              exit_.isoformat() if exit_ else None, int(f.get("sort_order") or 0),
+              f.get("warte") if f.get("warte") in ("normal", "wenig", "dauer") else "normal")
     if f.get("id"):
         conn.execute("UPDATE employee SET first_name=?, last_name=?, personnel_no=?, role_id=?, breathing_protection=?, "
-                     "entry_date=?, exit_date=?, sort_order=? WHERE id=?", values + (f.int("id"),))
+                     "entry_date=?, exit_date=?, sort_order=?, warte=? WHERE id=?", values + (f.int("id"),))
         return "Gespeichert."
     conn.execute("INSERT INTO employee(first_name, last_name, personnel_no, role_id, breathing_protection, entry_date, "
-                 "exit_date, sort_order) VALUES (?,?,?,?,?,?,?,?)", values)
+                 "exit_date, sort_order, warte) VALUES (?,?,?,?,?,?,?,?,?)", values)
     return f"{last} angelegt."
 
 
@@ -137,6 +138,9 @@ def save_assignments(conn: sqlite3.Connection, f: Form) -> str:
                 rows.append(row)
     conn.execute("DELETE FROM assignment WHERE date = ?", (date,))
     conn.executemany("INSERT INTO assignment(date, position_id, employee_id) VALUES (?,?,?)", rows)
+    conn.execute("DELETE FROM standstill WHERE date = ?", (date,))
+    if f.get("stillstand"):
+        conn.execute("INSERT INTO standstill(date, employee_id) VALUES (?, ?)", (date, f.int("stillstand")))
     sync_day_codes(conn, f.day("date"))
     return "Einteilung gespeichert und in den Urlaubsplan übertragen."
 
@@ -197,7 +201,7 @@ def auto_assign_day(conn: sqlite3.Connection, day: dt.date) -> int:
     info = load_range(conn, day - dt.timedelta(days=1), 2)
     prev_day, today_ = info[0], info[1]
     positions = [Pos(p.id, p.name, p.multiple, p.allowed_roles) for p in load_positions(conn)]
-    present = [Person(e.id, e.name, e.role_id) for e in today_.present]
+    present = [Person(e.id, e.name, e.role_id, e.warte) for e in today_.present]
     previous = None
     if prev_day.shift != "-" and prev_day.assignments:
         previous = {}
@@ -238,6 +242,11 @@ def auto_assign(conn: sqlite3.Connection, f: Form) -> str:
     if not count:
         return "Alle Schichttage dieser Schichtwoche sind schon eingeteilt."
     return f"{count} Tage automatisch eingeteilt. Bitte prüfen und bei Bedarf anpassen."
+
+
+def delete_logo(conn: sqlite3.Connection, f: Form) -> str:
+    conn.execute("DELETE FROM setting WHERE key = 'print.logo'")
+    return "Logo entfernt."
 
 
 def save_position_roles(conn: sqlite3.Connection, f: Form) -> str:
@@ -307,6 +316,7 @@ def delete_shift_task(conn: sqlite3.Connection, f: Form) -> str:
 
 
 ACTIONS = {
+    "logo-loeschen": delete_logo,
     "mitarbeiter": save_employee,
     "mitarbeiter-loeschen": delete_employee,
     "rolle-neu": add_role,

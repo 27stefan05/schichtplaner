@@ -61,6 +61,57 @@ class AppTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_ausdruck_wie_excel(self):
+        c = self.client("gelb")
+        self.post(c, "/aktion/einteilung", {"zurueck": "/einteilung", "date": "2026-11-26",
+                                             "p_1": "2", "p_2": "4", "p_3": "1"})
+        _, html = self.get(c, "/einteilung/druck?woche=2026-11-27")
+        self.assertIn("Personaleinsatz Schicht Gelb", html)
+        self.assertIn("25/11", html)
+        self.assertIn("01/12/26", html)
+        self.assertIn("Do 26/11/", html)
+        self.assertIn("Warte<br>1.", html)
+        self.assertEqual(html.count("<b>Beispiel"), 1)  # genau eine fette Warte an dem Tag
+        # Stillstand-Warte von Hand festlegen
+        self.post(c, "/aktion/einteilung", {"zurueck": "/einteilung", "date": "2026-11-26",
+                                             "p_1": "2", "p_2": "4", "p_3": "1", "stillstand": "4"})
+        self.assertEqual(self.query("SELECT employee_id FROM standstill WHERE date='2026-11-26'"), [(4,)])
+        _, html = self.get(c, "/einteilung/druck?woche=2026-11-25")
+        self.assertIn("<b>Beispiel 4</b>", html)
+        _, html = self.get(c, "/einteilung?woche=2026-11-25")
+        self.assertIn('name="stillstand"', html)
+        self.assertIn('href="/einteilung/druck?woche=2026-11-25"', html)
+
+    def test_logo_hochladen(self):
+        c = self.client("gelb")
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+        boundary = "grenze"
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"datei\"; filename=\"l.png\"\r\n"
+                "Content-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(self.base + "/logo/hochladen?zurueck=%2Feinteilung%2Fdruck",
+                                     data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with c.open(req) as r:
+            self.assertIn("/einteilung/druck", r.geturl())
+        _, html = self.get(c, "/einteilung/druck")
+        self.assertIn('src="data:image/png;base64,', html)
+        self.post(c, "/aktion/logo-loeschen", {"zurueck": "/einteilung/druck"})
+        _, html = self.get(c, "/einteilung/druck")
+        self.assertNotIn("data:image/png", html)
+        # kein Bild: Fehlermeldung
+        body = body.replace(png, b"kein bild")
+        req = urllib.request.Request(self.base + "/logo/hochladen", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with c.open(req) as r:
+            self.assertIn("fehler=", r.geturl())
+
+    def test_warte_einstellung_im_profil(self):
+        c = self.client("gelb")
+        self.post(c, "/aktion/mitarbeiter", {"zurueck": "/mitarbeiter", "last_name": "Neu", "role_id": "1",
+                                              "entry_date": "2026-01-01", "warte": "dauer"})
+        self.assertEqual(self.query("SELECT warte FROM employee WHERE last_name='Neu'"), [("dauer",)])
+        _, html = self.get(c, "/mitarbeiter")
+        self.assertIn("Dauerwarte", html)
+
     def test_ohne_anmeldung_zum_login(self):
         url, _ = self.get(self.client(), "/urlaub")
         self.assertTrue(url.endswith("/login"))

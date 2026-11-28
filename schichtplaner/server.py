@@ -14,7 +14,7 @@ from . import auth, db
 from .actions import ACTIONS, Form
 from .config import Config
 from .html import layout
-from .pages import ROUTES, Ctx
+from .pages import RAW_ROUTES, ROUTES, Ctx
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 MAX_BODY = 2_000_000
@@ -110,6 +110,13 @@ def make_handler(cfg: Config):
             access = self.access()
             if not access:
                 return self.redirect("/login")
+            raw = RAW_ROUTES.get(path)
+            if raw:
+                conn = self.conn()
+                try:
+                    return self.send_html(raw(Ctx(conn, access, query, path)))
+                finally:
+                    conn.close()
             page = ROUTES.get(path)
             if not page:
                 return self.send_html(layout("Nicht gefunden", "<h1>Seite nicht gefunden</h1>", access), 404)
@@ -145,6 +152,8 @@ def make_handler(cfg: Config):
                 return self.send_html("Anfrage abgelehnt", 403)
             if path == "/import/hochladen":
                 return self.handle_upload()
+            if path == "/logo/hochladen":
+                return self.handle_logo()
             try:
                 form = self.read_form()
             except (ValueError, UnicodeDecodeError):
@@ -195,6 +204,22 @@ def make_handler(cfg: Config):
             finally:
                 conn.close()
             self.redirect("/import")
+
+        def handle_logo(self):
+            from .print_page import store_logo
+            if self.access() != "admin":
+                return self.redirect("/login")
+            back = safe_back(dict(parse_qsl(urlsplit(self.path).query)).get("zurueck", "/einteilung/druck"))
+            conn = self.conn()
+            try:
+                _, data = self.read_upload()
+                with conn:
+                    store_logo(conn, data)
+            except ValueError as e:
+                return self.redirect(with_param(back, "fehler", str(e)))
+            finally:
+                conn.close()
+            self.redirect(back)
 
     return Handler
 
