@@ -3,7 +3,8 @@ import unittest
 
 from schichtplaner.dates import iso_week, month_days, parse_day, start_of_week
 from schichtplaner.quota import is_active_on, prorated_quota
-from schichtplaner.rhythm import DEFAULT_PATTERN, parse_pattern, shift_on
+from schichtplaner.rhythm import (DEFAULT_PATTERN, next_week_start, parse_pattern, prev_week_start, shift_on,
+                                  week_name, week_start)
 
 D = parse_day
 
@@ -30,6 +31,29 @@ class Rhythmus(unittest.TestCase):
         self.assertEqual(parse_pattern("F, S  N -"), ["F", "S", "N", "-"])
         with self.assertRaises(ValueError):
             parse_pattern("F X")
+
+
+class Schichtwochen(unittest.TestCase):
+    def test_wie_in_der_einteilung(self):
+        d = dt.date
+        # Früh Fr-Do, Nacht Mo-So, Spät Mi-Di (aus "Einteilung Schicht", November 2026)
+        self.assertEqual(week_start(d(2026, 11, 10)), d(2026, 11, 6))
+        self.assertEqual(week_name(d(2026, 11, 6)), "Frühschichtwoche")
+        self.assertEqual(week_start(d(2026, 11, 22)), d(2026, 11, 16))
+        self.assertEqual(week_name(d(2026, 11, 16)), "Nachtschichtwoche")
+        self.assertEqual(week_start(d(2026, 12, 1)), d(2026, 11, 25))
+        self.assertEqual(week_name(d(2026, 11, 25)), "Spätschichtwoche")
+
+    def test_freie_tage_gehoeren_zur_naechsten_woche(self):
+        d = dt.date
+        self.assertEqual(week_start(d(2026, 11, 13)), d(2026, 11, 16))
+        self.assertEqual(week_start(d(2026, 12, 3)), d(2026, 12, 4))
+
+    def test_blaettern(self):
+        d = dt.date
+        self.assertEqual(next_week_start(d(2026, 11, 25)), d(2026, 12, 4))
+        self.assertEqual(prev_week_start(d(2026, 12, 4)), d(2026, 11, 25))
+        self.assertEqual(prev_week_start(d(2026, 11, 6)), d(2026, 10, 28))
 
 
 class Datum(unittest.TestCase):

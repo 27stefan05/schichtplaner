@@ -236,7 +236,7 @@ def auto_assign(conn: sqlite3.Connection, f: Form) -> str:
         auto_assign_day(conn, day)
         count += 1
     if not count:
-        return "Alle Schichttage dieser Woche sind schon eingeteilt."
+        return "Alle Schichttage dieser Schichtwoche sind schon eingeteilt."
     return f"{count} Tage automatisch eingeteilt. Bitte prüfen und bei Bedarf anpassen."
 
 

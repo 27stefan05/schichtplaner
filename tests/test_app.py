@@ -92,7 +92,8 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.query("SELECT code FROM day_entry WHERE employee_id=1 AND date='2026-12-01'")[0][0], "U")
         # Urlaubs-Beispiel 1 darf am 01.12. nicht mehr zur Auswahl stehen
         _, html = self.get(c, "/einteilung?woche=2026-11-30")
-        day = html[html.index("Di 01.12."):html.index("Mi 02.12.")]
+        self.assertIn("Spätschichtwoche (Mi 25.11. bis Di 01.12.)", html)
+        day = html[html.index("<h2>Di 01.12.</h2>"):]
         self.assertNotIn(">Beispiel 1<", day)
         self.assertIn(">Beispiel 2<", day)
         # SE nur für Elektriker (Beispiel 6 und 7)

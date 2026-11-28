@@ -5,12 +5,12 @@ import datetime as dt
 import sqlite3
 from dataclasses import dataclass
 
-from .dates import (MONATE, WOCHENTAGE, add_months, fmt_date, fmt_day, is_weekend, iso_week,
-                    month_days, parse_day_or, start_of_week, today)
+from .dates import (MONATE, WOCHENTAGE, add_months, fmt_date, fmt_day, is_weekend,
+                    month_days, parse_day_or, today)
 from .html import action_form, attr, color_style, esc, hidden, options
 from .planning import get_rhythm, load_codes, load_employees, load_periods, load_positions, load_range
 from .quota import is_active_on, prorated_quota
-from .rhythm import CSS, LABEL, SHORT, is_workday
+from .rhythm import CSS, LABEL, SHORT, is_workday, next_week_start, prev_week_start, week_name, week_start
 
 
 @dataclass
@@ -110,22 +110,25 @@ def overview(ctx: Ctx) -> tuple[str, str]:
 # ---------------------------------------------------------------- Einteilung
 
 def assignment_page(ctx: Ctx) -> tuple[str, str]:
-    fallback = start_of_week(today() + dt.timedelta(days=7))  # standardmäßig die kommende Woche
-    monday = start_of_week(parse_day_or(ctx.query.get("woche"), fallback))
+    anchor, pattern = get_rhythm(ctx.conn)
+    # standardmäßig die nächste Schichtwoche, die nach heute beginnt
+    fallback = next_week_start(week_start(today(), anchor, pattern), anchor, pattern)
+    monday = week_start(parse_day_or(ctx.query.get("woche"), fallback), anchor, pattern)
     days = load_range(ctx.conn, monday, 7)
     positions = load_positions(ctx.conn)
     names = {e.id: e.name for e in load_employees(ctx.conn)}
-    cycle = len(get_rhythm(ctx.conn)[1])
+    cycle = len(pattern)
     sunday = monday + dt.timedelta(days=6)
-    out = [nav_bar(f"/einteilung?woche={monday - dt.timedelta(days=7)}",
-                   f"/einteilung?woche={monday + dt.timedelta(days=7)}", "/einteilung",
-                   f"Einteilung KW {iso_week(monday)} ({fmt_day(monday)} bis {fmt_day(sunday)})")]
+    out = [nav_bar(f"/einteilung?woche={prev_week_start(monday, anchor, pattern)}",
+                   f"/einteilung?woche={next_week_start(monday, anchor, pattern)}",
+                   f"/einteilung?woche={week_start(today(), anchor, pattern)}",
+                   f"{week_name(monday, anchor, pattern)} ({fmt_day(monday)} bis {fmt_day(sunday)})")]
     back = f"/einteilung?woche={monday}"
     if ctx.admin:
         out.append('<section class="karte">' + action_form(
             "einteilung-auto", back,
             hidden("woche", monday.isoformat()) +
-            '<button class="knopf2 hervor">Woche automatisch einteilen</button>'
+            '<button class="knopf2 hervor">Schichtwoche automatisch einteilen</button>'
             '<label class="haken klein"><input type="checkbox" name="ueberschreiben"> '
             'auch Tage neu einteilen, die schon eingeteilt sind</label>', "zeile umbruch")
             + '<p class="klein">Warte 1 und Innenläufer tauschen jeden Tag, möglichst mit denselben zwei Personen. '
