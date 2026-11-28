@@ -7,3 +7,8 @@ next-env.d.ts
 # Excel-Originale mit Personaldaten nie einchecken
 *.xlsx
 import/
+
+# Lokale Datenbank und Node.js-ZIP
+daten/
+node/
+.quellstand
